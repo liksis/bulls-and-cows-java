@@ -39,114 +39,164 @@
 
 ## 2. Дизайн Системи (Проєктування)
 
-Система буде побудована на принципах SOLID та Інверсії Залежностей (DIP), щоб розділити відповідальності та забезпечити гнучкість.
+Система спроєктована за принципами SOLID (зокрема **SRP** та **DIP**), щоб відокремити правила гри та обчислення від консольного вводу/виводу й забезпечити легке тестування.
 
-### 2.1. Архітектурні Принципи
+### 2.1. Виділені відповідальності (SRP)
 
-* **SRP (Single Responsibility):** Логіка розділена на окремі компоненти: `SecretGenerator` (генерує число), `GuessValidator` (перевіряє коректність вводу), `MoveEvaluator` (рахує биків та корів), `GameDisplay` (введення/виведення у консоль), `GameController` (керує грою).
-* **DIP (Dependency Inversion):** `GameController` (високорівневий модуль) не залежатиме від конкретних реалізацій `RandomSecretGenerator` чи `ConsoleGameDisplay` (низькорівневі модулі), а лише від їхніх абстракцій (`SecretGenerator`, `GuessValidator`, `MoveEvaluator`, `GameDisplay`).
+Кожен компонент програми має лише одну відповідальність і одну причину для змін:
 
-### 2.2. Компоненти (Інтерфейси та Класи)
+* **Правила гри (`GameRules` → `BullsAndCowsRules`):** зберігає константи (довжина числа `4`, ліміт спроб `15`), перевіряє коректність вводу, рахує биків і корів та визначає перемогу або завершення гри. Змінюється лише тоді, коли змінюються правила.
+* **Генерація секретного числа (`SecretGenerator` → `RandomSecretGenerator`):** створює випадкове 4-значне число з унікальних цифр. Змінюється лише при зміні алгоритму генерації.
+* **Гравець (`Player` → `HumanPlayer`):** джерело ходів (зчитує припущення користувача). Змінюється, якщо змінюється спосіб отримання ходу (наприклад, додавання AI-гравця).
+* **Виведення повідомлень (`GameDisplay` → `ConsoleGameDisplay`):** відповідає лише за показ підказок та результатів користувачу. Змінюється при зміні формату тексту або перенесенні гри з консолі в інший інтерфейс.
+* **Стан поточної гри (`GameState`):** простий клас-контейнер, що зберігає загадане число та лічильник використаних спроб.
+* **Результат одного припущення (`GuessResult`):** незмінний об'єкт (`record`), що зберігає кількість биків (`bulls`) та корів (`cows`).
+* **Керування ходом гри (`GameController`):** оркеструє ігровий цикл, поєднуючи всі компоненти без прив'язки до деталей консолі чи генерації чисел.
+* **Складання програми (`Main`):** точка входу, яка створює всі конкретні об'єкти та запускає гру.
 
-* `model.MoveResult` (record): Представляє результат однієї спроби (кількість биків `bulls` та кількість корів `cows`).
-* `model.GameState`: Клас, що зберігає поточний стан гри: секретне число, номер поточної спроби, максимальний ліміт спроб (`15`) та статус завершення.
-* `interfaces.SecretGenerator`: Інтерфейс для генерації секретного числа.
-  * `generate()`: Повертає рядок із 4 унікальних цифр.
-* `service.RandomSecretGenerator` (`implements SecretGenerator`): Реалізація, що генерує випадкове 4-значне число без повторів цифр.
-* `interfaces.GuessValidator`: Інтерфейс для перевірки введеного гравцем числа.
-  * `isValid(String guess)`: Повертає `true`, якщо рядок містить рівно 4 унікальні цифри.
-* `service.FourDigitUniqueValidator` (`implements GuessValidator`): Конкретна реалізація перевірки валідності вводу.
-* `interfaces.MoveEvaluator`: Інтерфейс для підрахунку результату ходу.
-  * `evaluate(String secret, String guess)`: Повертає `MoveResult` (кількість биків і корів).
-* `service.StandardMoveEvaluator` (`implements MoveEvaluator`): Конкретна реалізація правил підрахунку биків та корів.
-* `interfaces.GameDisplay`: Інтерфейс для вводу/виводу.
-  * `showWelcome()`, `askGuess(int attempt, int maxAttempts)`, `showInvalidInput()`, `showMoveResult(...)`, `showGameOver(...)`.
-* `service.ConsoleGameDisplay` (`implements GameDisplay`): Реалізація, що читає ввід гравця та пише повідомлення в консоль.
-* `GameController`: Головний клас, що керує грою. Отримує всі залежності (`SecretGenerator`, `GuessValidator`, `MoveEvaluator`, `GameDisplay`) через конструктор.
+### 2.2. Інтерфейси та їхні методи
 
-### 2.3. UML-діаграма (спрощена)
+* **`GameRules`** — правила гри та обчислення:
+  * `getSecretLength() : int` — повертає довжину секретного числа (`4`).
+  * `getMaxAttempts() : int` — повертає максимальну кількість спроб (`15`).
+  * `isValidGuess(String guess) : boolean` — перевіряє, чи містить рядок рівно 4 унікальні цифри.
+  * `evaluate(String secret, String guess) : GuessResult` — порівнює секретне число з припущенням гравця та повертає кількість биків і корів.
+  * `isWin(GuessResult result) : boolean` — повертає `true`, якщо отримано `4` бики.
+  * `hasAttemptsLeft(GameState state) : boolean` — повертає `true`, якщо використані спроби ще не досягли ліміту (`15`).
+* **`SecretGenerator`** — генерація секретного числа:
+  * `generate(int length) : String` — повертає рядок заданої довжини з неповторюваних цифр.
+* **`Player`** — постачальник припущень:
+  * `getGuess() : String` — повертає чергове введене гравцем число (перевірку коректності виконує `GameRules`).
+* **`GameDisplay`** — виведення інформації:
+  * `showWelcome(int secretLength, int maxAttempts)` — виводить привітання та умови гри.
+  * `showAttemptPrompt(int currentAttempt, int maxAttempts)` — виводить запрошення до вводу поточного ходу.
+  * `showInvalidGuess(int secretLength)` — повідомляє про некоректний формат введеного числа.
+  * `showFeedback(GuessResult result)` — виводить підказку з кількістю биків та корів.
+  * `showWin(String secret, int attemptsUsed)` — виводить повідомлення про перемогу.
+  * `showLoss(String secret)` — виводить повідомлення про поразку та розкриває загадане число.
+
+### 2.3. Конкретні класи
+
+* **`BullsAndCowsRules`** (реалізує `GameRules`) — містить константи `SECRET_LENGTH = 4` та `MAX_ATTEMPTS = 15`; реалізує чисту логіку перевірок і підрахунку без вводу/виводу.
+* **`RandomSecretGenerator`** (реалізує `SecretGenerator`) — приймає об'єкт `Random` через конструктор (що дозволить фіксувати `seed` у тестах) і генерує число з унікальних цифр.
+* **`HumanPlayer`** (реалізує `Player`) — приймає `Scanner` через конструктор і зчитує рядок, введений користувачем з консолі.
+* **`ConsoleGameDisplay`** (реалізує `GameDisplay`) — приймає `PrintStream` через конструктор і друкує всі ігрові повідомлення в консоль.
+* **`GameState`** — зберігає поля `secret` (загадане число) та `attemptsUsed` (кількість використаних спроб).
+* **`GuessResult`** (`record`) — незмінний об'єкт даних із полями `int bulls` та `int cows`.
+* **`GameController`** — зберігає посилання на 4 інтерфейси (`SecretGenerator`, `GameRules`, `Player`, `GameDisplay`) і керує ігровим циклом.
+* **`Main`** — створює екземпляри всіх сервісів, передає їх у `GameController` і викликає метод `play()`.
+
+### 2.4. UML-діаграма класів
 
 ```mermaid
 classDiagram
     class Main {
-        +main()
+        +main(String[] args)$ void
     }
 
     class GameController {
-        -SecretGenerator generator
-        -GuessValidator validator
-        -MoveEvaluator evaluator
+        -SecretGenerator secretGenerator
+        -GameRules rules
+        -Player player
         -GameDisplay display
-        -int maxAttempts
-        +GameController(SecretGenerator, GuessValidator, MoveEvaluator, GameDisplay, int)
-        +playGame()
+        +GameController(SecretGenerator, GameRules, Player, GameDisplay)
+        +play() void
     }
 
-    class SecretGenerator {
-        <<interface>>
-        +generate() String
+    class GameState {
+        -String secret
+        -int attemptsUsed
+        +getSecret() String
+        +getAttemptsUsed() int
+        +incrementAttempts() void
     }
 
-    class RandomSecretGenerator {
-        +generate() String
-    }
-
-    class GuessValidator {
-        <<interface>>
-        +isValid(String) boolean
-    }
-
-    class FourDigitUniqueValidator {
-        +isValid(String) boolean
-    }
-
-    class MoveEvaluator {
-        <<interface>>
-        +evaluate(String, String) MoveResult
-    }
-
-    class StandardMoveEvaluator {
-        +evaluate(String, String) MoveResult
-    }
-
-    class GameDisplay {
-        <<interface>>
-        +showWelcome()
-        +askGuess(int, int) String
-        +showInvalidInput()
-        +showMoveResult(MoveResult)
-        +showGameOver(boolean, String)
-    }
-
-    class ConsoleGameDisplay {
-        +showWelcome()
-        +askGuess(int, int) String
-        +showInvalidInput()
-        +showMoveResult(MoveResult)
-        +showGameOver(boolean, String)
-    }
-
-    class MoveResult {
+    class GuessResult {
         <<record>>
         +int bulls
         +int cows
     }
 
+    class SecretGenerator {
+        <<interface>>
+        +generate(int length) String
+    }
+
+    class GameRules {
+        <<interface>>
+        +getSecretLength() int
+        +getMaxAttempts() int
+        +isValidGuess(String guess) boolean
+        +evaluate(String secret, String guess) GuessResult
+        +isWin(GuessResult result) boolean
+        +hasAttemptsLeft(GameState state) boolean
+    }
+
+    class Player {
+        <<interface>>
+        +getGuess() String
+    }
+
+    class GameDisplay {
+        <<interface>>
+        +showWelcome(int secretLength, int maxAttempts) void
+        +showAttemptPrompt(int currentAttempt, int maxAttempts) void
+        +showInvalidGuess(int secretLength) void
+        +showFeedback(GuessResult result) void
+        +showWin(String secret, int attemptsUsed) void
+        +showLoss(String secret) void
+    }
+
+    class RandomSecretGenerator {
+        -Random random
+        +RandomSecretGenerator(Random random)
+        +generate(int length) String
+    }
+
+    class BullsAndCowsRules {
+        -int SECRET_LENGTH$
+        -int MAX_ATTEMPTS$
+        +getSecretLength() int
+        +getMaxAttempts() int
+        +isValidGuess(String guess) boolean
+        +evaluate(String secret, String guess) GuessResult
+        +isWin(GuessResult result) boolean
+        +hasAttemptsLeft(GameState state) boolean
+    }
+
+    class HumanPlayer {
+        -Scanner scanner
+        +HumanPlayer(Scanner scanner)
+        +getGuess() String
+    }
+
+    class ConsoleGameDisplay {
+        -PrintStream out
+        +ConsoleGameDisplay(PrintStream out)
+        +showWelcome(int secretLength, int maxAttempts) void
+        +showAttemptPrompt(int currentAttempt, int maxAttempts) void
+        +showInvalidGuess(int secretLength) void
+        +showFeedback(GuessResult result) void
+        +showWin(String secret, int attemptsUsed) void
+        +showLoss(String secret) void
+    }
+
     Main ..> GameController : creates
     Main ..> RandomSecretGenerator : creates
-    Main ..> FourDigitUniqueValidator : creates
-    Main ..> StandardMoveEvaluator : creates
+    Main ..> BullsAndCowsRules : creates
+    Main ..> HumanPlayer : creates
     Main ..> ConsoleGameDisplay : creates
 
     GameController --> SecretGenerator : uses
-    GameController --> GuessValidator : uses
-    GameController --> MoveEvaluator : uses
+    GameController --> GameRules : uses
+    GameController --> Player : uses
     GameController --> GameDisplay : uses
+    GameController ..> GameState : creates
 
     RandomSecretGenerator ..|> SecretGenerator : implements
-    FourDigitUniqueValidator ..|> GuessValidator : implements
-    StandardMoveEvaluator ..|> MoveEvaluator : implements
+    BullsAndCowsRules ..|> GameRules : implements
+    HumanPlayer ..|> Player : implements
     ConsoleGameDisplay ..|> GameDisplay : implements
 
-    MoveEvaluator ..> MoveResult : returns
-```
+    GameRules ..> GuessResult : returns
+    GameDisplay ..> GuessResult : uses
